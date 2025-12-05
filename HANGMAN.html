@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Hangman — Visible Dashes & Letters (Fixed) + Lives</title>
+<style>
+  :root{
+    --bg:#0f1724; --card:#ffffff; --muted:#98a3ad;
+    --accent:#6ee7b7; --accent2:#60a5fa; --danger:#ff6b6b; --shadow:0 18px 40px rgba(2,6,23,0.6);
+    --slot-underline:#cbd5e1;
+    --slot-letter:#04202a;
+    --card-glow: 0 30px 80px rgba(17,24,39,0.18);
+  }
+  html,body{height:100%; margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial; background:linear-gradient(180deg,#0b1020,#13192e); color:#0b1220;}
+  .wrap{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:36px;}
+  .card{width:980px; max-width:96%; background:linear-gradient(180deg,var(--card),#f7fbff); border-radius:16px; box-shadow:var(--card-glow); display:flex; gap:28px; padding:26px; position:relative; overflow:hidden; border:1px solid rgba(8,12,20,0.06);}
+  .left{width:360px; display:flex; flex-direction:column; align-items:center; gap:14px; position:relative;}
+  canvas{width:100%; max-width:340px; border-radius:12px; background:linear-gradient(180deg, rgba(6,10,22,0.03), transparent); box-shadow:0 10px 30px rgba(3,8,20,0.06);}
+  .title{
+    font-weight:900;
+    letter-spacing:1px;
+    font-size:18px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    text-transform:uppercase;
+    margin-top:6px;
+  }
+  .subtitle{ font-size:12px; color:var(--muted); margin-top:-6px; }
+  .right{flex:1; display:flex; flex-direction:column;}
+  .topbar{display:flex; justify-content:space-between; align-items:center;}
+  .pill{background:linear-gradient(90deg,#e6fffb,#eaf7ff); color:#065f46; padding:6px 12px; border-radius:999px; font-weight:800; box-shadow:0 6px 18px rgba(10,20,30,0.04);}
+  .score{display:flex; gap:12px; color:var(--muted); font-weight:700; align-items:center;}
+  .value{color:#0b1220; margin-left:6px; font-weight:900;}
+  .word-line{display:flex; justify-content:center; gap:10px; align-items:center; margin-top:18px; min-height:56px; position:relative; flex-wrap:wrap;}
+  .slot{
+    min-width:42px;
+    height:52px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border-bottom:3px solid var(--slot-underline);
+    border-radius:8px;
+    font-weight:900;
+    font-size:20px;
+    color:var(--slot-letter);
+    background:linear-gradient(180deg, rgba(255,255,255,0.6), rgba(245,250,255,0.9));
+    box-shadow:0 6px 20px rgba(8,12,20,0.04);
+    transition:transform .16s cubic-bezier(.2,.9,.3,1), box-shadow .16s;
+    padding:6px 8px;
+    box-sizing:border-box;
+  }
+  .slot:hover{ transform:translateY(-3px); box-shadow:0 18px 40px rgba(6,9,20,0.06); }
+  .slot.space{ border-bottom:0; background:transparent; box-shadow:none; min-width:18px;}
+  .slot .dash{ color:var(--muted); font-weight:900; opacity:0.95; transform:translateY(0); font-size:20px; }
+  .slot .letter{ color:var(--slot-letter); font-weight:900; font-size:20px; transform:scale(0.96); transition:transform .16s ease; }
+  .slot.revealed{ background:linear-gradient(90deg,#f9fff9,#f2fbff); transform:scale(1.02) rotate(-0.5deg); border-bottom-color:#a7c7c2; }
+  .slot.revealed .letter{ transform:scale(1.14); color:#034047; text-shadow:0 2px 0 rgba(255,255,255,0.6); }
+  .hint-row{display:flex; gap:18px; justify-content:center; align-items:center; margin-top:12px;}
+  .hint{color:var(--muted); font-weight:700; font-size:13px;}
+  .timer-wrap{width:100%; display:flex; justify-content:center; margin-top:14px; align-items:center;}
+  .timer-bar{width:70%; max-width:520px; height:12px; background:linear-gradient(180deg,#f0f4f8,#eef6ff); border-radius:999px; overflow:hidden; box-shadow:inset 0 -2px 0 rgba(6,12,20,0.02);}
+  .timer-inner{height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); width:100%; transition:width .2s linear;}
+  .timer-text{font-weight:800; color:#0b1220; margin-left:12px; font-size:13px;}
+  .kb{margin-top:18px;}
+  .kb-row{display:flex; justify-content:center; gap:10px; margin-bottom:8px;}
+  .key{min-width:40px; height:40px; background:linear-gradient(180deg,var(--accent),var(--accent2)); color:#fff; border-radius:10px; border:0; font-weight:900; cursor:pointer; box-shadow:0 8px 0 rgba(4,22,18,0.08); transition:transform .07s, opacity .12s, box-shadow .12s;}
+  .key:hover{transform:translateY(-2px); box-shadow:0 14px 26px rgba(6,22,80,0.06);}
+  .key.disabled{background:#eef2f8; color:#9aa3b6; cursor:default; opacity:0.85; box-shadow:none;}
+  .controls{display:flex; gap:8px; justify-content:center; margin-top:14px; flex-wrap:wrap;}
+  .btn{padding:10px 14px; border-radius:10px; border:0; cursor:pointer; font-weight:800; background:transparent;}
+  .link{background:transparent; color:var(--accent2); border:1px solid rgba(6,12,20,0.03); padding:8px 12px;}
+  .mutebtn{background:#0b1220;color:#fff;padding:8px 12px;border-radius:8px;}
+  .status{display:none; text-align:center; padding:10px 14px; border-radius:10px; font-weight:900;}
+  .win{display:block; background:linear-gradient(90deg,#ecfff4,#e6fff7); color:#064635; box-shadow:0 10px 30px rgba(6,20,30,0.04);}
+  .lose{display:block; background:linear-gradient(90deg,#fff5f5,#fff8f8); color:#7b1021;}
+  .hearts{display:flex; gap:6px; justify-content:center; margin-top:8px;}
+  .heart svg{width:30px;height:30px; transition:transform .18s;}
+  .lives-wrap{display:flex; flex-direction:column; align-items:center; gap:6px; margin-top:6px;}
+  .lives-label{font-size:12px; color:var(--muted); font-weight:800;}
+  .lives{display:flex; gap:10px;}
+  .life{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;transition:transform .18s}
+  .life.alive{background:linear-gradient(90deg,#ff9a9e,#ff6b6b); box-shadow:0 8px 20px rgba(255,107,107,0.12)}
+  .life.empty{background:transparent; opacity:0.28; border:1px dashed rgba(6,12,20,0.04)}
+  .life svg{width:18px;height:18px}
+  .life.pulse{animation:lifePulse 900ms ease-in-out}
+  @keyframes lifePulse{0%{transform:scale(1)}50%{transform:scale(1.08)}100%{transform:scale(1)}}
+
+  .overlay{position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(2,6,23,0.78); z-index:100;}
+  .panel{width:min(720px,94%); background:linear-gradient(180deg,#071227,#081726); color:#fff; border-radius:12px; padding:20px; box-shadow:0 30px 80px rgba(2,6,23,0.6);}
+  .diffs{display:flex; gap:10px; margin-bottom:12px;}
+  .diff{padding:8px 14px; border-radius:999px; border:1px solid rgba(255,255,255,0.06); cursor:pointer; font-weight:900;}
+  .diff.active{background:linear-gradient(90deg,#00f5d4,#14b8a6); color:#033; box-shadow:0 8px 20px rgba(20,184,166,0.14);}
+  #customWordsInput{width:100%;min-height:90px;background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.04); color:#fff; padding:8px; border-radius:8px;}
+  .small{font-size:12px;color:#9fbfb6;margin-top:6px;}
+  .confetti{position:fixed; inset:0; pointer-events:none; z-index:200;}
+  .feature-row{display:flex; gap:10px; align-items:center; margin-top:10px;}
+  .feature-row label{font-size:13px; color:#cfeee6;}
+  .status .action{display:inline-block; margin-left:8px; padding:6px 10px; border-radius:8px; background:#fff; color:#042; cursor:pointer;}
+  .creator{ position:absolute; left:14px; bottom:12px; font-size:12px; color:rgba(6,12,20,0.5); font-weight:700; text-transform:capitalize; }
+  @media(max-width:900px){ .card{flex-direction:column} .left{width:100%} .right{width:100%} .timer-bar{width:90%} }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" role="application" aria-label="Hangman — Fixed display">
+      <div class="left">
+        <canvas id="hangmanCanvas" width="360" height="300" aria-label="Hangman drawing"></canvas>
+        <div class="title">THE ULTIMATE HANGMAN GAME</div>
+        <div class="subtitle">An attractive, fun hangman experience</div>
+        <div class="hearts" id="heartsRow" title="Round hearts"></div>
+
+        <!-- Lives bar (new) -->
+        <div class="lives-wrap" aria-hidden="false">
+          <div class="lives-label">LIVES</div>
+          <div class="lives" id="livesRow" title="Remaining lives"></div>
+        </div>
+
+        <div class="small" id="streak">Streak: <span id="streakSpan">0</span></div>
+
+        <div class="creator">creator: Haswanth Kuduva</div>
+      </div>
+
+      <div class="right">
+        <div class="topbar">
+          <div class="pill" id="difficultyLabel">Medium</div>
+          <div class="score">
+            Round <span class="value" id="round">0</span> • Wins <span class="value" id="wins">0</span> • Losses <span class="value" id="losses">0</span> • Score <span class="value" id="score">0</span>
+          </div>
+        </div>
+
+        <div id="word" class="word-line" aria-live="polite"></div>
+
+        <div class="hint-row">
+          <div class="hint" id="hintBox">Hint: —</div>
+          <div class="hint" id="incorrectBox">Incorrect: <strong id="incorrectCount">0</strong> / <span id="maxIncorrect">6</span></div>
+        </div>
+
+        <div class="timer-wrap" id="timerWrap">
+          <div class="timer-bar" aria-hidden="false">
+            <div id="timerInner" class="timer-inner"></div>
+          </div>
+          <div id="timerText" class="timer-text">--:--</div>
+        </div>
+
+        <div class="timer-wrap" id="customTimerWrap" style="display:none; margin-top:8px;">
+          <div class="timer-bar" aria-hidden="false">
+            <div id="customTimerInner" class="timer-inner" style="background:linear-gradient(90deg,#ffd166,#ff6b6b)"></div>
+          </div>
+          <div id="customTimerText" class="timer-text">--:--</div>
+        </div>
+
+        <div id="keyboard" class="kb" aria-label="keyboard"></div>
+
+        <div id="status" class="status"></div>
+
+        <div class="controls">
+          <button id="newBtn" class="btn link">New round</button>
+          <button id="hintBtn" class="btn link">Reveal Letter (-3)</button>
+          <button id="skipBtn" class="btn link">Skip Word (-5)</button>
+          <button id="openSettings" class="btn link">Settings</button>
+          <button id="muteBtn" class="mutebtn">Load / Mute Music</button>
+          <button id="clearStats" class="btn link">Clear Stats</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="confetti" class="confetti"></canvas>
+
+  <div id="overlay" class="overlay" aria-hidden="false">
+    <div class="panel" role="dialog" aria-modal="true">
+      <h2 style="margin:0 0 6px 0">Start — Settings</h2>
+      <div style="color:#9fbfb6; margin-bottom:12px">Pick difficulty and optional custom words. Custom format: <code>WORD: hint</code> per line. Spaces allowed. Timers are enabled by default.</div>
+
+      <div class="diffs" id="diffs">
+        <button class="diff active" data-diff="medium">Medium</button>
+        <button class="diff" data-diff="easy">Easy</button>
+        <button class="diff" data-diff="hard">Hard</button>
+      </div>
+
+      <label style="font-weight:800; display:block; margin-bottom:6px;">Custom words (optional)</label>
+      <textarea id="customWordsInput" placeholder="RAINBOW: arc of color&#10;ICE CREAM: sweet dessert"></textarea>
+      <div class="small">One per line or comma-separated. Words may contain spaces.</div>
+
+      <div class="feature-row" style="margin-top:10px;">
+        <label for="enableCustomTimer"><input id="enableCustomTimer" type="checkbox" /> Enable separate timer for custom rounds</label>
+        <label style="margin-left:14px;">Timer lengths (sec):</label>
+        <label style="font-size:13px; color:#cfeee6">Easy <input id="tEasy" type="number" min="10" value="120" style="width:74px; margin-left:6px"/></label>
+        <label style="font-size:13px; color:#cfeee6">Medium <input id="tMed" type="number" min="10" value="75" style="width:60px; margin-left:6px"/></label>
+        <label style="font-size:13px; color:#cfeee6">Hard <input id="tHard" type="number" min="10" value="60" style="width:60px; margin-left:6px"/></label>
+      </div>
+
+      <div style="display:flex; gap:8px; margin-top:12px; align-items:center;">
+        <input id="musicFile" type="file" accept="audio/*" style="display:none"/>
+        <button id="start" class="btn" style="background:linear-gradient(90deg,#14b8a6,#06b6d4); color:#022">Start Game</button>
+        <button id="importMusic" class="btn link">Load Music File</button>
+        <div style="flex:1"></div>
+        <button id="closeOverlay" class="btn link">Close</button>
+      </div>
+
+      <div style="margin-top:12px; display:flex; gap:10px; align-items:center;">
+        <button id="clearLocalStats" class="btn link">Clear Local Stats</button>
+        <div style="flex:1"></div>
+        <div class="small">Saved locally in your browser</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* Full game (preserves timers, no-repeat pool, hint/skip, hearts, confetti, music).
+   Changes applied:
+   - Win reward standardized to +3 points (every place awarding win points now adds 3).
+   - Title updated to "THE ULTIMATE HANGMAN GAME".
+   - Creator label added bottom-left.
+   - Visual polish only (no logic changes except score adjustments above).
+*/
+
+document.addEventListener('DOMContentLoaded', () => {
+  // DOM refs
+  const canvas = document.getElementById('hangmanCanvas');
+  const ctx = canvas.getContext('2d');
+  const confettiCanvas = document.getElementById('confetti');
+  const confettiCtx = confettiCanvas.getContext('2d');
+
+  const wordEl = document.getElementById('word');
+  const hintBox = document.getElementById('hintBox');
+  const incorrectCountEl = document.getElementById('incorrectCount');
+  const maxIncorrectEl = document.getElementById('maxIncorrect');
+  const keyboard = document.getElementById('keyboard');
+  const heartsRow = document.getElementById('heartsRow');
+  const livesRow = document.getElementById('livesRow');
+
+  const statusEl = document.getElementById('status');
+  const difficultyLabel = document.getElementById('difficultyLabel');
+  const roundEl = document.getElementById('round');
+  const winsEl = document.getElementById('wins');
+  const lossesEl = document.getElementById('losses');
+  const scoreEl = document.getElementById('score');
+  const streakEl = document.getElementById('streakSpan');
+
+  const timerInner = document.getElementById('timerInner');
+  const timerText = document.getElementById('timerText');
+  const customTimerWrap = document.getElementById('customTimerWrap');
+  const customTimerInner = document.getElementById('customTimerInner');
+  const customTimerText = document.getElementById('customTimerText');
+
+  const overlay = document.getElementById('overlay');
+  const diffs = document.querySelectorAll('.diff');
+  const startBtn = document.getElementById('start');
+  const importMusicBtn = document.getElementById('importMusic');
+  const musicFileInput = document.getElementById('musicFile');
+  const customWordsInput = document.getElementById('customWordsInput');
+  const closeOverlayBtn = document.getElementById('closeOverlay');
+  const newBtn = document.getElementById('newBtn');
+  const openSettingsBtn = document.getElementById('openSettings');
+  const muteBtn = document.getElementById('muteBtn');
+  const clearStatsBtn = document.getElementById('clearStats');
+  const clearLocalStatsBtn = document.getElementById('clearLocalStats');
+
+  const enableCustomTimerCheckbox = document.getElementById('enableCustomTimer');
+  const tEasyInput = document.getElementById('tEasy');
+  const tMedInput = document.getElementById('tMed');
+  const tHardInput = document.getElementById('tHard');
+
+  const hintBtn = document.getElementById('hintBtn');
+  const skipBtn = document.getElementById('skipBtn');
+
+  // state & settings
+  const DIFFICULTY = { easy:{maxParts:8,label:'Easy'}, medium:{maxParts:6,label:'Medium'}, hard:{maxParts:5,label:'Hard'} };
+  let timers = { easy:120, medium:75, hard:60 };
+  let currentDiff = 'medium';
+  let maxIncorrect = DIFFICULTY[currentDiff].maxParts;
+
+  // --- Expanded words & harder clues (kept from previous) ---
+  const WORDS = {
+    easy: [
+      {w:'RAINBOW', h:'After a storm (visual arc)'},
+      {w:'ICE CREAM', h:'Cold dessert served in cones'},
+      {w:'APPLE', h:'Common fruit, often red or green'},
+      {w:'PENCIL', h:'Graphite tool for writing'},
+      {w:'BICYCLE', h:'Two-wheeled pedal vehicle'},
+      {w:'BALLOON', h:'Inflatable party object'},
+      {w:'SUNFLOWER', h:'Tall plant with a large yellow head'},
+      {w:'MOUNTAIN', h:'Large natural elevation of earth'},
+      {w:'UMBRELLA', h:'Used when rain falls'},
+      {w:'COOKIE', h:'Small baked sweet treat'}
+    ],
+    medium: [
+      {w:'PYTHON', h:'A programming choice or reptile'},
+      {w:'COMPUTER', h:'Electronic machine for processing'},
+      {w:'KEYBOARD', h:'Rows of keys for typing'},
+      {w:'CAMERA', h:'Tool for capturing images'},
+      {w:'NOTEBOOK', h:'Bound pages for notes'},
+      {w:'GLACIER', h:'Slow massive ice body'},
+      {w:'ECLIPSE', h:'Celestial blocking event'},
+      {w:'MARATHON', h:'Endurance running event'},
+      {w:'PENDULUM', h:'Back-and-forth clock weight'},
+      {w:'ORCHARD', h:'Where fruit trees grow'}
+    ],
+    hard: [
+      {w:'ASTRONAUT', h:'Career linked with orbital missions'},
+      {w:'ALGORITHM', h:'Systematic computational steps'},
+      {w:'MNEMONIC', h:'Tool for remembering sequences'},
+      {w:'BIOLUMINESCENCE', h:'Natural emission of light by organisms'},
+      {w:'ORTHOGRAPHY', h:'Study of standardized spelling'},
+      {w:'ORBITALMECHANICS', h:'Physics of bodies in orbit'},
+      {w:'PALEOCLIMATOLOGY', h:'Study of ancient climate evidence'},
+      {w:'QUANTIZATION', h:'Mapping continuous to discrete values'},
+      {w:'SPECTROSCOPY', h:'Study of light spectra for analysis'},
+      {w:'ENCRYPTION', h:'Transforming data to protect content'}
+    ]
+  };
+
+  let customList = [], usingCustom = false, chosen = null, guessed = new Set(), incorrect = 0, completedParts = [];
+  let seenPool = { easy:new Set(), medium:new Set(), hard:new Set() }, seenCustom = new Set();
+  let round=0, wins=0, losses=0, score=0, streak=0;
+  const STORAGE_KEY = 'hangman_visible_v1';
+  const bgm = document.createElement('audio'); bgm.loop = true; let musicLoaded=false;
+  let roundTime=0, roundTotal=0, customTime=0, customTotal=0, timerInterval=null, customTimerEnabled=false, keyboardDisabled=false;
+  let audioCtx = null;
+
+  // Lives variables (NEW)
+  const TOTAL_LIVES = 3;           // default total lives
+  let lives = TOTAL_LIVES;         // current lives (persisted)
+
+  // audio helpers (unchanged)
+  function ensureAudio(){ try{ if(!audioCtx){ const AC = window.AudioContext || window.webkitAudioContext; if(AC) audioCtx=new AC(); } return !!audioCtx; }catch(e){ return false; } }
+  function playTone(freq=440,dur=0.08,type='sine'){ if(!ensureAudio()) return; const o=audioCtx.createOscillator(); const g=audioCtx.createGain(); o.type=type; o.frequency.value=freq; o.connect(g); g.connect(audioCtx.destination); g.gain.setValueAtTime(0.0001,audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.12,audioCtx.currentTime+0.02); g.gain.exponentialRampToValueAtTime(0.000001,audioCtx.currentTime+dur); o.start(); o.stop(audioCtx.currentTime+dur+0.05); }
+
+  // canvas setup (unchanged)
+  const W=360,H=300;
+  function setupCanvas(){ const dpr = window.devicePixelRatio||1; canvas.width=W*dpr; canvas.height=H*dpr; canvas.style.width=W+'px'; canvas.style.height=H+'px'; ctx.setTransform(dpr,0,0,dpr,0,0); confettiCanvas.width=window.innerWidth*dpr; confettiCanvas.height=window.innerHeight*dpr; confettiCanvas.style.width=window.innerWidth+'px'; confettiCanvas.style.height=window.innerHeight+'px'; confettiCtx.setTransform(dpr,0,0,dpr,0,0); }
+  setupCanvas(); window.addEventListener('resize', setupCanvas);
+
+  function drawScaffold(){ ctx.clearRect(0,0,W,H); ctx.lineWidth=4; ctx.strokeStyle='#25323a'; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(30,280); ctx.lineTo(330,280); ctx.stroke(); ctx.beginPath(); ctx.moveTo(70,280); ctx.lineTo(70,40); ctx.stroke(); ctx.beginPath(); ctx.moveTo(70,40); ctx.lineTo(210,40); ctx.stroke(); ctx.beginPath(); ctx.moveTo(70,80); ctx.lineTo(100,40); ctx.stroke(); ctx.beginPath(); ctx.moveTo(210,40); ctx.lineTo(210,85); ctx.stroke(); }
+
+  function animateLine(x1,y1,x2,y2,d=220){ return new Promise(res=>{ const start=performance.now(); function step(n){ let p=(n-start)/d; if(p>1)p=1; drawScaffold(); redrawCompletedParts(); ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x1+(x2-x1)*p, y1+(y2-y1)*p); ctx.lineWidth=3; ctx.strokeStyle='#111'; ctx.stroke(); if(p<1) requestAnimationFrame(step); else res(); } requestAnimationFrame(step); }); }
+  function animateCircle(cx,cy,r,d=260){ return new Promise(res=>{ const start=performance.now(); function step(n){ let p=(n-start)/d; if(p>1)p=1; drawScaffold(); redrawCompletedParts(); ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2*p); ctx.lineWidth=3; ctx.strokeStyle='#111'; ctx.stroke(); if(p<1) requestAnimationFrame(step); else res(); } requestAnimationFrame(step); }); }
+
+  const partsFns = [ ()=>animateCircle(210,110,22,260), ()=>animateLine(210,132,210,200,260), ()=>animateLine(210,150,180,175,220), ()=>animateLine(210,150,240,175,220), ()=>animateLine(210,200,185,240,260), ()=>animateLine(210,200,235,240,260) ];
+
+  function redrawCompletedParts(){ ctx.lineWidth=3; ctx.strokeStyle='#111'; for(const i of completedParts){ if(i===0){ ctx.beginPath(); ctx.arc(210,110,22,0,Math.PI*2); ctx.stroke(); } if(i===1){ ctx.beginPath(); ctx.moveTo(210,132); ctx.lineTo(210,200); ctx.stroke(); } if(i===2){ ctx.beginPath(); ctx.moveTo(210,150); ctx.lineTo(180,175); ctx.stroke(); } if(i===3){ ctx.beginPath(); ctx.moveTo(210,150); ctx.lineTo(240,175); ctx.stroke(); } if(i===4){ ctx.beginPath(); ctx.moveTo(210,200); ctx.lineTo(185,240); ctx.stroke(); } if(i===5){ ctx.beginPath(); ctx.moveTo(210,200); ctx.lineTo(235,240); ctx.stroke(); } } }
+
+  // confetti (unchanged)
+  function spawnConfetti(){ const pieces=[]; const colors=['#14b8a6','#06b6d4','#ff6b6b','#ffd166','#a78bfa']; for(let i=0;i<80;i++){ pieces.push({ x:Math.random()*window.innerWidth, y:-Math.random()*200, vx:(Math.random()-0.5)*4, vy:2+Math.random()*6, rot:Math.random()*360, vr:(Math.random()-0.5)*10, size:6+Math.random()*8, color:colors[Math.floor(Math.random()*colors.length)], life:100+Math.random()*100 }); } const end=performance.now()+4000; function tick(){ confettiCtx.clearRect(0,0,confettiCanvas.width,confettiCanvas.height); pieces.forEach(p=>{ p.x+=p.vx; p.y+=p.vy; p.rot+=p.vr; p.vy+=0.02; p.life-=1; confettiCtx.save(); confettiCtx.translate(p.x,p.y); confettiCtx.rotate(p.rot*Math.PI/180); confettiCtx.fillStyle=p.color; confettiCtx.fillRect(-p.size/2,-p.size/2,p.size,p.size*0.6); confettiCtx.restore(); }); if(performance.now()<end && pieces.some(p=>p.life>0)) requestAnimationFrame(tick); else confettiCtx.clearRect(0,0,confettiCanvas.width,confettiCanvas.height); } requestAnimationFrame(tick); }
+
+  // keyboard & UI
+  const KEY_LAYOUT = ['ABCDEFGHI','JKLMNOPQR','STUVWXYZ'];
+  function createKeyboard(){ keyboard.innerHTML=''; KEY_LAYOUT.forEach(row=>{ const rowDiv=document.createElement('div'); rowDiv.className='kb-row'; for(const ch of row){ const btn=document.createElement('button'); btn.type='button'; btn.className='key'; btn.textContent=ch; btn.addEventListener('click', ()=> handleGuess(ch, btn)); rowDiv.appendChild(btn); } keyboard.appendChild(rowDiv); }); }
+
+  // RENDER per-round hearts (unchanged visually)
+  function renderHearts(){ heartsRow.innerHTML=''; for(let i=0;i<maxIncorrect;i++){ const alive = i >= incorrect; const div=document.createElement('div'); div.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 21s-7-4.35-9-6.65C-0.02 11.9 3 7 7 7c2.1 0 3.1 1.2 5 3.1C13.9 8.2 14.9 7 17 7c4 0 7.02 4.9 4 7.35C19 16.65 12 21 12 21z" fill="${alive? '#ff6b6b' : 'rgba(180,180,180,0.18)'}" stroke="${alive? '#ff4d6d' : 'rgba(150,150,150,0.26)'}" stroke-width="0.6"/></svg>`; heartsRow.appendChild(div); } }
+
+  // Lives rendering (NEW)
+  function renderLives(){
+    livesRow.innerHTML = '';
+    for(let i=0;i<TOTAL_LIVES;i++){
+      const wrapper = document.createElement('div');
+      wrapper.className = 'life ' + (i < lives ? 'alive' : 'empty');
+      wrapper.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 21s-7-4.35-9-6.65C-0.02 11.9 3 7 7 7c2.1 0 3.1 1.2 5 3.1C13.9 8.2 14.9 7 17 7c4 0 7.02 4.9 4 7.35C19 16.65 12 21 12 21z" fill="${i < lives ? '#ff6b6b' : 'rgba(180,180,180,0.12)'}" stroke="${i < lives ? '#ff4d6d' : 'rgba(150,150,150,0.22)'}" stroke-width="0.6"/></svg>`;
+      if(i < lives) wrapper.classList.add('pulse');
+      livesRow.appendChild(wrapper);
+    }
+  }
+
+  function updateUI(){ incorrectCountEl.textContent = incorrect; maxIncorrectEl.textContent = maxIncorrect; renderHearts(); renderLives(); roundEl.textContent = round; winsEl.textContent = wins; lossesEl.textContent = losses; scoreEl.textContent = score; streakEl.textContent = streak; }
+
+  // persistence (now saving lives too)
+  function saveState(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({ round,wins,losses,score,streak,currentDiff,timers,seenPoolArr:{ easy:Array.from(seenPool.easy), medium:Array.from(seenPool.medium), hard:Array.from(seenPool.hard) }, seenCustomArr:Array.from(seenCustom || []), lives })); }catch(e){} }
+  function loadState(){ try{ const raw=localStorage.getItem(STORAGE_KEY); if(!raw) return; const d=JSON.parse(raw); round=d.round||0; wins=d.wins||0; losses=d.losses||0; score=d.score||0; streak=d.streak||0; if(d.currentDiff) currentDiff=d.currentDiff; if(d.timers) timers=Object.assign(timers,d.timers); if(d.seenPoolArr){ seenPool.easy = new Set(d.seenPoolArr.easy||[]); seenPool.medium = new Set(d.seenPoolArr.medium||[]); seenPool.hard = new Set(d.seenPoolArr.hard||[]); } if(d.seenCustomArr) seenCustom=new Set(d.seenCustomArr); if(typeof d.lives === 'number') lives = Math.max(0, Math.min(TOTAL_LIVES, d.lives)); }catch(e){} }
+  loadState();
+
+  // custom parse
+  function parseCustomInput(){ customList=[]; usingCustom=false; const raw = customWordsInput.value.trim(); if(!raw) return; const items=raw.split(/\r?\n|,/).map(s=>s.trim()).filter(Boolean); for(const it of items){ const [left,...rest]=it.split(':'); if(!left) continue; const word = left.replace(/[^A-Za-z\s]/g,'').trim().toUpperCase(); const hint = (rest.join(':')||'').trim()||'Custom word'; if(word.length>=1) customList.push({w:word, h:hint}); } if(customList.length) usingCustom=true; }
+
+  // pick without repeat
+  function pickWord(){
+    if(usingCustom && customList.length){
+      const available=[]; for(let i=0;i<customList.length;i++) if(!seenCustom.has(i)) available.push(i);
+      if(!available.length){ showAllAttended(); return null; }
+      const idx = available[Math.floor(Math.random()*available.length)]; seenCustom.add(idx); saveState(); return customList[idx];
+    }
+    const pool = WORDS[currentDiff]||WORDS.medium;
+    const available=[]; for(let i=0;i<pool.length;i++) if(!seenPool[currentDiff].has(i)) available.push(i);
+    if(!available.length){ showAllAttended(); return null; }
+    const idx = available[Math.floor(Math.random()*available.length)]; seenPool[currentDiff].add(idx); saveState(); return pool[idx];
+  }
+
+  function showAllAttended(){
+    stopTimers();
+    statusEl.className='status'; statusEl.innerHTML = `You have attended all the questions. <button id="menuBtn" class="action">Menu</button> <button id="restartBtn" class="action">Restart</button>`; statusEl.style.display='block';
+    keyboard.querySelectorAll('.key').forEach(k=>{ k.disabled=true; k.classList.add('disabled'); });
+    document.getElementById('menuBtn').addEventListener('click', ()=>{ overlay.style.display='flex'; statusEl.style.display='none'; });
+    document.getElementById('restartBtn').addEventListener('click', ()=>{ seenPool = { easy:new Set(), medium:new Set(), hard:new Set() }; seenCustom = new Set(); statusEl.style.display='none'; startRound(true); });
+  }
+
+  // render word with visible dashes
+  function renderWord(){
+    wordEl.innerHTML = '';
+    for(const ch of chosen.w){
+      const slot = document.createElement('div');
+      if(ch === ' '){
+        slot.className = 'slot space';
+        slot.innerHTML = '&nbsp;';
+      } else {
+        slot.className = 'slot';
+        if(guessed.has(ch)){
+          slot.classList.add('revealed');
+          slot.innerHTML = `<span class="letter">${ch}</span>`;
+        } else {
+          // show dash/underscore clearly
+          slot.innerHTML = `<span class="dash">—</span>`;
+        }
+      }
+      wordEl.appendChild(slot);
+    }
+  }
+
+  // timer helpers
+  function formatTime(s){ const mm=Math.floor(s/60).toString().padStart(2,'0'); const ss=Math.floor(s%60).toString().padStart(2,'0'); return `${mm}:${ss}`; }
+  function startTimersForRound(){ stopTimers(); roundTotal = Math.max(5, Number(timers[currentDiff]||timers['medium'])); roundTime = roundTotal; if(usingCustom && enableCustomTimerCheckbox.checked){ customTotal = Math.max(5, Number(timers[currentDiff]||timers['medium'])); customTime = customTotal; customTimerWrap.style.display='flex'; } else { customTimerWrap.style.display='none'; customTime=0; customTotal=0; } updateTimerUI(); timerInterval = setInterval(timerTick, 250); }
+  function stopTimers(){ if(timerInterval){ clearInterval(timerInterval); timerInterval=null; } }
+  let lastTickSound = 0;
+  function timerTick(){ roundTime -= 0.25; if(customTimerWrap.style.display==='flex') customTime -= 0.25; if(roundTime<0) roundTime=0; if(customTime<0) customTime=0; if(roundTime<=10 && roundTime>0 && (performance.now()-lastTickSound)>700){ playTone(880,0.05,'sine'); lastTickSound = performance.now(); } updateTimerUI(); const mainExpired = roundTime<=0; const customExpired = (customTimerWrap.style.display==='flex') && (customTime<=0); if(mainExpired || customExpired){ stopTimers(); handleTimeout(); } }
+  function updateTimerUI(){ const pct = Math.max(0, Math.min(1, roundTime/(roundTotal||1))); timerInner.style.width = (pct*100)+'%'; timerText.textContent = formatTime(Math.ceil(roundTime)); if(pct<0.25) timerInner.style.filter='saturate(1.2) brightness(0.95)'; else timerInner.style.filter=''; if(customTimerWrap.style.display==='flex'){ const cpct = Math.max(0, Math.min(1, customTime/(customTotal||1))); customTimerInner.style.width=(cpct*100)+'%'; customTimerText.textContent = formatTime(Math.ceil(customTime)); if(cpct<0.25) customTimerInner.style.filter='saturate(1.2) brightness(0.95)'; else customTimerInner.style.filter=''; } }
+
+  // When player runs out of time: lose the round and lose a life
+  async function handleTimeout(){ for(let i=0;i<partsFns.length;i++){ if(!completedParts.includes(i)){ await partsFns[i](); completedParts.push(i); } } drawScaffold(); redrawCompletedParts(); playTone(220,0.25,'sawtooth'); // reduce life
+    lives = Math.max(0, lives - 1);
+    statusEl.className='status lose'; statusEl.textContent = 'Time Up — Answer: ' + (chosen? chosen.w : '—'); statusEl.style.display='block';
+    losses++; score = Math.max(0, score-5); streak = 0; round++; updateUI(); saveState(); keyboard.querySelectorAll('.key').forEach(k=>{ k.disabled=true; k.classList.add('disabled'); });
+    // if lives exhausted -> game over overlay
+    if(lives <= 0) showGameOver();
+  }
+
+  // guess/hint/skip
+  async function handleGuess(letter, btn){
+    if(!chosen || keyboardDisabled) return;
+    if(btn && btn.disabled) return;
+    if(btn){ btn.disabled=true; btn.classList.add('disabled'); }
+    if(guessed.has(letter)) return;
+    guessed.add(letter);
+
+    if(chosen.w.includes(letter)){
+      renderWord(); playTone(760,0.06,'triangle');
+      if([...chosen.w].every(c => c === ' ' || guessed.has(c))){
+        stopTimers();
+        wins++; score+=3; streak++; round++; updateUI();
+        statusEl.className='status win'; statusEl.textContent='You Win! 🎉'; statusEl.style.display='block';
+        spawnConfetti();
+        keyboard.querySelectorAll('.key').forEach(k=>{ k.disabled=true; k.classList.add('disabled'); });
+        saveState();
+      }
+    } else {
+      incorrect++;
+      const idx = Math.min(incorrect-1, partsFns.length-1);
+      await partsFns[idx]();
+      if(!completedParts.includes(idx)) completedParts.push(idx);
+      drawScaffold(); redrawCompletedParts();
+      playTone(320,0.08,'square');
+      updateUI();
+      if(incorrect >= maxIncorrect){
+        stopTimers();
+        // lose a life when a round is lost
+        lives = Math.max(0, lives - 1);
+        statusEl.className='status lose';
+        statusEl.textContent = 'You Lost — Answer: ' + chosen.w;
+        statusEl.style.display='block';
+        losses++; score = Math.max(0, score - 5); streak=0; round++; updateUI(); saveState();
+        keyboard.querySelectorAll('.key').forEach(k=>{ k.disabled=true; k.classList.add('disabled'); });
+        if(lives <= 0) showGameOver();
+      }
+    }
+  }
+
+  function revealLetter(){
+    if(!chosen || keyboardDisabled) return;
+    if(score < 3){ statusEl.className='status'; statusEl.textContent='Not enough score to reveal a letter (cost 3).'; statusEl.style.display='block'; setTimeout(()=>statusEl.style.display='none',1500); return; }
+    const letters = [...new Set(chosen.w.split('').filter(c=> c !== ' ' && !guessed.has(c)))];
+    if(!letters.length) return;
+    const pick = letters[Math.floor(Math.random()*letters.length)];
+    guessed.add(pick);
+    const keyBtn = Array.from(keyboard.querySelectorAll('.key')).find(b=>b.textContent===pick);
+    if(keyBtn){ keyBtn.disabled = true; keyBtn.classList.add('disabled'); }
+    score = Math.max(0, score-3);
+    renderWord(); updateUI(); playTone(520,0.09,'triangle');
+    if([...chosen.w].every(c => c === ' ' || guessed.has(c))){
+      stopTimers(); wins++; score += 3; streak++; round++; updateUI();
+      statusEl.className='status win'; statusEl.textContent = 'You Win! 🎉'; statusEl.style.display='block'; spawnConfetti();
+      keyboard.querySelectorAll('.key').forEach(k=>{ k.disabled=true; k.classList.add('disabled'); });
+      saveState();
+    }
+  }
+
+  function skipWord(){
+    if(!chosen) return;
+    if(!confirm('Skip this word? Score will be reduced by 5.')) return;
+    score = Math.max(0, score-5);
+    startRound(true);
+  }
+
+  // keyboard physical support
+  window.addEventListener('keydown', (e)=>{
+    if(!chosen) return;
+    const k = e.key.toUpperCase();
+    if(k >= 'A' && k <= 'Z'){
+      const btn = Array.from(keyboard.querySelectorAll('.key')).find(b=>b.textContent===k);
+      if(btn && !btn.disabled) handleGuess(k, btn);
+    }
+    if(e.key === 'Enter' && statusEl.style.display === 'block') startRound(true);
+  });
+
+  // start/round flow
+  function startTimersForRound(){
+    stopTimers();
+    timers.easy = Math.max(5, Number(tEasyInput.value) || timers.easy);
+    timers.medium = Math.max(5, Number(tMedInput.value) || timers.medium);
+    timers.hard = Math.max(5, Number(tHardInput.value) || timers.hard);
+    roundTotal = timers[currentDiff]; roundTime = roundTotal;
+    if(usingCustom && enableCustomTimerCheckbox.checked){ customTotal = timers[currentDiff]; customTime = customTotal; customTimerWrap.style.display='flex'; } else { customTimerWrap.style.display='none'; customTime=0; customTotal=0; }
+    updateTimerUI(); timerInterval = setInterval(timerTick, 250);
+  }
+
+  function startRound(increment=false){
+    parseCustomInput(); usingCustom = customList.length > 0;
+    chosen = pickWord();
+    if(!chosen) return;
+    guessed = new Set(); incorrect = 0; completedParts = []; maxIncorrect = DIFFICULTY[currentDiff].maxParts;
+    drawScaffold(); redrawCompletedParts();
+    hintBox.textContent = usingCustom ? 'Hint: ' + (chosen.h || 'Custom') : ('Hint: ' + (chosen.h || '—'));
+    renderWord(); createKeyboard();
+    keyboard.querySelectorAll('.key').forEach(b=>{ b.disabled=false; b.classList.remove('disabled'); });
+    statusEl.style.display='none'; keyboardDisabled=false; updateUI();
+    if(increment) round++;
+    startTimersForRound();
+    saveState();
+  }
+
+  // --- Game over helper (NEW) ---
+  function showGameOver(){
+    // show a modal-like status with options
+    statusEl.className = 'status lose';
+    statusEl.innerHTML = `Game Over — No lives left. <div style="margin-top:8px"><button id="goMenu" class="action">Menu</button><button id="resetLives" class="action">Reset Lives</button><button id="restartPool" class="action">Restart Pool</button></div>`;
+    statusEl.style.display = 'block';
+    keyboard.querySelectorAll('.key').forEach(k=>{ k.disabled=true; k.classList.add('disabled'); });
+    document.getElementById('resetLives').addEventListener('click', ()=>{ lives = TOTAL_LIVES; saveState(); updateUI(); statusEl.style.display='none'; });
+    document.getElementById('goMenu').addEventListener('click', ()=>{ overlay.style.display='flex'; statusEl.style.display='none'; });
+    document.getElementById('restartPool').addEventListener('click', ()=>{ seenPool = { easy:new Set(), medium:new Set(), hard:new Set() }; seenCustom = new Set(); lives = TOTAL_LIVES; saveState(); statusEl.style.display='none'; startRound(true); });
+  }
+
+  // wiring
+  createKeyboard(); drawScaffold(); redrawCompletedParts(); parseCustomInput(); updateUI();
+
+  diffs.forEach(btn => { btn.addEventListener('click', ()=>{ diffs.forEach(x=>x.classList.remove('active')); btn.classList.add('active'); currentDiff = btn.dataset.diff; difficultyLabel.textContent = DIFFICULTY[currentDiff].label; }); });
+
+  startBtn.addEventListener('click', ()=>{ parseCustomInput(); usingCustom = customList.length>0; difficultyLabel.textContent = DIFFICULTY[currentDiff].label; overlay.style.display='none'; startRound(false); });
+
+  closeOverlayBtn.addEventListener('click', ()=> overlay.style.display='none');
+  openSettingsBtn.addEventListener('click', ()=> overlay.style.display='flex');
+  newBtn.addEventListener('click', ()=> startRound(true));
+
+  importMusicBtn.addEventListener('click', ()=> musicFileInput.click());
+  musicFileInput.addEventListener('change', (e)=>{ const f=e.target.files[0]; if(!f) return; const url=URL.createObjectURL(f); bgm.src=url; musicLoaded=true; bgm.muted=false; bgm.play().catch(()=>{}); muteBtn.textContent='Mute Music'; saveState(); });
+
+  muteBtn.addEventListener('click', ()=>{ if(!musicLoaded){ musicFileInput.click(); return; } if(bgm.paused){ bgm.muted=false; bgm.play().catch(()=>{}); muteBtn.textContent='Mute Music'; } else { bgm.pause(); bgm.muted=true; muteBtn.textContent='Play Music'; } });
+
+  document.getElementById('start').addEventListener('click', ()=>{ startBtn.click(); });
+  document.getElementById('importMusic').addEventListener('click', ()=>{ importMusicBtn.click(); });
+
+  document.getElementById('hintBtn').addEventListener('click', revealLetter);
+  document.getElementById('skipBtn').addEventListener('click', skipWord);
+
+  clearStatsBtn.addEventListener('click', ()=>{ if(!confirm('Clear stats (rounds, wins, losses, score)?')) return; round = wins = losses = score = streak = 0; localStorage.removeItem(STORAGE_KEY); updateUI(); });
+  clearLocalStatsBtn.addEventListener('click', ()=>{ if(!confirm('Clear local saved stats?')) return; round = wins = losses = score = streak = 0; seenPool = { easy:new Set(), medium:new Set(), hard:new Set() }; seenCustom = new Set(); localStorage.removeItem(STORAGE_KEY); updateUI(); });
+
+  // init
+  function init(){ tEasyInput.value = timers.easy; tMedInput.value = timers.medium; tHardInput.value = timers.hard; enableCustomTimerCheckbox.checked = !!customTimerEnabled; difficultyLabel.textContent = DIFFICULTY[currentDiff].label; overlay.style.display='flex'; updateUI(); }
+  init();
+
+  // expose debug
+  window._hangman_visible = { startRound, pickWord, resetSeen: ()=>{ seenPool = { easy:new Set(), medium:new Set(), hard:new Set() }; seenCustom = new Set(); saveState(); }, getLives: ()=> lives, setLives: (v)=>{ lives = Math.max(0, Math.min(TOTAL_LIVES, v)); saveState(); updateUI(); } };
+});
+</script>
+</body>
+</html>
